@@ -1,6 +1,9 @@
 {
   "domain": "medication_manager",
   "name": "Medication Manager",
+  "categories": [
+    "health_wellbeing"
+  ],
   "codeowners": [
     "@Bubu-py"
   ],
