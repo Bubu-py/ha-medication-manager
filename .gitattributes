@@ -1,0 +1,7 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+custom_components/medication_manager/www/panel.js -diff linguist-generated=true
+*.png binary
+*.py text eol=lf
+*.ts text eol=lf
+frontend/lit-runtime.js -diff linguist-generated=true

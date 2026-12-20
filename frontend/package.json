@@ -1,0 +1,18 @@
+{
+  "name": "medication-manager-panel",
+  "private": true,
+  "version": "1.0.0-rc.1",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && esbuild panel.ts --bundle --format=esm --minify --target=safari16 --outfile=../custom_components/medication_manager/www/panel.js",
+    "build:lit": "esbuild lit-runtime.d.ts --loader:.ts=ts --bundle --format=esm --minify --target=safari16 --outfile=lit-runtime.js"
+  },
+  "dependencies": {
+    "lit": "^3.3.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.7",
+    "typescript": "^5.9.3"
+  },
+  "license": "MIT"
+}

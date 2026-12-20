@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Medication Manager",
+        "description": "Lokale Medikamentenverwaltung einrichten? Alle Administratoren haben Zugriff. Weitere Personen kannst du pro Plan freischalten."
+      }
+    },
+    "abort": {
+      "already_configured": "Bereits eingerichtet."
+    }
+  }
+}

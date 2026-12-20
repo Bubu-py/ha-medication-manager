@@ -1,0 +1,20 @@
+{
+  "domain": "medication_manager",
+  "name": "Medication Manager",
+  "codeowners": [
+    "@Bubu-py"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "persistent_notification",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/Bubu-py/ha-medication-manager",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Bubu-py/ha-medication-manager/issues",
+  "single_config_entry": true,
+  "version": "1.0.0-rc.1"
+}
