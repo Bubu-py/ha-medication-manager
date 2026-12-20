@@ -12,15 +12,16 @@ Medication Manager läuft in deinem vorhandenen Home Assistant ab Version 2026.2
 
 ### HACS
 
-[HACS setzt ein öffentliches Repository voraus](https://www.hacs.xyz/docs/publish/start/). Solange dieses Repository privat ist, nutze die manuelle Installation.
+Füge Medication Manager in HACS als benutzerdefiniertes Repository hinzu.
 
 1. Öffne in HACS **⋮ → Benutzerdefinierte Repositories**.
 2. Trage `https://github.com/Bubu-py/ha-medication-manager` ein, wähle **Integration** und klicke auf **Hinzufügen**.
-3. Suche in HACS nach **Medication Manager**, lade die Integration herunter und starte Home Assistant neu.
+3. Öffne **Medication Manager** in HACS und wähle **Herunterladen**. Wähle `1.0.0-rc.1`, falls verfügbar. Falls HACS die Vorabversion nicht anzeigt, nutze die manuelle Installation.
+4. Starte Home Assistant neu.
 
 ### Manuelle Installation
 
-1. Lade das Repository auf GitHub über **Code → Download ZIP** herunter und entpacke es.
+1. Lade unter [GitHub Releases](https://github.com/Bubu-py/ha-medication-manager/releases) für `1.0.0-rc.1` die Datei **Source code (zip)** herunter und entpacke sie.
 2. Kopiere nur den Ordner [medication_manager](custom_components/medication_manager) nach `custom_components` im Konfigurationsverzeichnis von Home Assistant. Prüfe, ob die Datei `/config/custom_components/medication_manager/manifest.json` vorhanden ist.
 3. Starte Home Assistant neu.
 
