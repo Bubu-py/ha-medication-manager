@@ -4,7 +4,7 @@
 
 Manage medication schedules, prepare weekly pill boxes and track stock in Home Assistant. Each plan has its own inventory, reminders, access list and history. The integration stores its data locally.
 
-**Release candidate 1.0.0-rc.1** · Try the example plan before entering personal data. Medication Manager records what you enter. It cannot verify a prescription, confirm that someone took a dose or guarantee notification delivery.
+**Version 1.0.0** · Try the example plan before entering personal data. Medication Manager records what you enter. It cannot verify a prescription, confirm that someone took a dose or guarantee notification delivery.
 
 ![Example plan showing two weekly pill boxes, stock levels and items to reorder](docs/screenshots/overview-en.png)
 
@@ -12,18 +12,20 @@ Manage medication schedules, prepare weekly pill boxes and track stock in Home A
 
 Medication Manager runs inside your existing Home Assistant installation (2026.2.0 or later). The panel and dashboard cards are included. No extra service or build step is required. Back up Home Assistant before installing or updating.
 
-### HACS
+### Marketplace and HACS
 
-Install Medication Manager as a custom repository in HACS.
+[Open Medication Manager in Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=Bubu-py&repository=ha-medication-manager&category=integration). Add the custom repository if prompted, then install the integration.
+
+In Home Assistant 2026.11 and later, you can also use **Settings → Marketplace → Add from link** with the repository URL below. On earlier versions with HACS, follow these steps.
 
 1. In HACS, open **⋮ → Custom repositories**.
 2. Enter `https://github.com/Bubu-py/ha-medication-manager`, select **Integration** and choose **Add**.
-3. Open **Medication Manager** in HACS and select **Download**. Choose `1.0.0-rc.1` if available. If HACS does not list the pre-release, use the manual instructions below.
+3. Open **Medication Manager** in HACS and select **Download**.
 4. Restart Home Assistant.
 
 ### Manual installation
 
-1. Download **Source code (zip)** for `1.0.0-rc.1` from [GitHub Releases](https://github.com/Bubu-py/ha-medication-manager/releases) and extract the archive.
+1. Download **Source code (zip)** for `1.0.0` from [GitHub Releases](https://github.com/Bubu-py/ha-medication-manager/releases) and extract the archive.
 2. Copy only the [medication_manager](custom_components/medication_manager) folder into `custom_components` in your Home Assistant configuration directory. Check that `/config/custom_components/medication_manager/manifest.json` exists.
 3. Restart Home Assistant.
 
@@ -33,7 +35,7 @@ Go to **Settings → Devices & services → Add integration** and search for **M
 
 ### Updates
 
-Update through HACS or replace the `medication_manager` folder for a manual installation. Restart Home Assistant and refresh the browser. Your existing plans load automatically.
+Use **Settings → Updates** for Marketplace installations, update through HACS or replace the `medication_manager` folder for a manual installation. Restart Home Assistant and refresh the browser. Your existing plans load automatically. The update preserves stock and individual lead times. Check the rotation before booking your next box.
 
 ## Language
 
@@ -47,7 +49,11 @@ The panel and both cards follow the Home Assistant user language by default. Cho
 2. Under **Boxes and fill day**, set one to six boxes, one to four weeks per box, the next box number and a preparation date. The next box starts the following day plus the time covered by the other boxes. With two weekly boxes and a Sunday preparation date, the second box starts eight days later.
 3. In **Medication**, add an item. Enter amounts in quarter units for morning, noon, evening and night. You can copy Monday to all days, mark an item as needed or set a review date. Verify imported schedules before accepting them.
 4. Enter the stock outside your boxes under **Stock**. An empty starting quantity means the stock is unknown. A count of zero means there are no units available.
-5. In **Overview → Review fill**, check the dates, daily amounts and totals. Booking the fill deducts the displayed quantities and advances the rotation by one box period. Time passing alone never deducts stock.
+5. In **Overview → Prepare boxes**, select one or more consecutive boxes. Check the dates, daily amounts and total deduction. Booking deducts stock immediately. If any selected box lacks valid stock, none of the boxes are booked. Undo individual boxes in reverse order under **History**.
+
+**Starting with prepared boxes** – Existing plans load automatically after an update. If the next box is already prepared and your count only includes stock outside the boxes, choose **Record without deduction** for that period. Check the dates and lead time before confirming. Recording the next open box advances the rotation by one period. For an earlier period, open its tile and confirm it without deduction to keep the current preparation date. Open issues stay on record. A past due date never triggers an automatic booking.
+
+**Reorder reminders** – New plans default to 14 days. Each item has its own lead time. The date under **Reorder** is the first preparation date when stock will fall short. Open the item to see when the reminder starts and which box period it covers.
 
 ### Mark missing items
 
@@ -115,7 +121,7 @@ actions:
 
 ## Backup and import
 
-**Export backup** creates an unencrypted JSON file containing the profile, photo, inventory, schedules, lots, orders, open issues and up to 50 history entries. Restore a trusted backup under a new name through **New plan → Restore backup**. Sharing, sensors and destinations start disabled. The panel accepts files up to 12 MB. Keep separate Home Assistant backups for larger installations.
+**Export backup** creates an unencrypted JSON file containing the profile, photo, inventory, schedules, lots, orders, open issues, booked periods and up to 50 history entries. Restore a trusted backup under a new name through **New plan → Restore backup**. Sharing, sensors and destinations start disabled. The panel accepts files up to 12 MB. Keep separate Home Assistant backups for larger installations.
 
 For a new schedule without stock, import 1 to 100 draft items. The four daily quantities represent morning, noon, evening and night.
 

@@ -10,7 +10,7 @@ from .transfer import portable
 
 DOMAIN = "medication_manager"
 SIGNAL = DOMAIN + "_updated"
-URL = "/medication-manager-static/panel.js?v=1.0.0-rc.1"
+URL = "/medication-manager-static/panel.js?v=1.0.0"
 _LOGGER = logging.getLogger(__name__)
 
 

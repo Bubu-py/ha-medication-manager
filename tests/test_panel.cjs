@@ -6,6 +6,10 @@ const week = (morning) => Array.from({ length: 7 }, () => [morning, 0, 0, 0]);
 const fixture = {
   role: "admin",
   duration: 14,
+  box: 1,
+  boxes: 1,
+  sunday: "2026-12-20",
+  end: "2027-01-03",
   start: "2026-12-21",
   periods: [{ box: 1, start: "2026-12-21", end: "2027-01-03" }],
   rows: [
@@ -140,6 +144,30 @@ panel.run = async (...args) => {
   panel.hass.language = "de";
   picker("auto");
   console.log("OK: languages, per-user preferences, cards and history");
+  function insert(value, position, text) {
+    const field = {
+      value, selectionEnd: position,
+      setSelectionRange(start, end) {
+        this.selectionStart = start;
+        this.selectionEnd = end;
+      },
+    };
+    const event = { currentTarget: field, inputType: "insertText" };
+    panel.beforeDoseInput(event);
+    field.value = value.slice(0, position) + text + value.slice(position);
+    field.selectionStart = position + text.length;
+    panel.normalizeDose(event);
+    return [field.value, field.selectionStart];
+  }
+  for (const pos of [0, 1]) {
+    assert.deepEqual(insert("0", pos, "1"), ["1", 1]);
+    assert.deepEqual(insert("0", pos, "10"), ["10", 2]);
+    assert.deepEqual(insert("0", pos, ",5"), ["0,5", 3]);
+    assert.deepEqual(insert("0", pos, ".25"), ["0.25", 4]);
+  }
+  assert.deepEqual(insert("1", 1, "0"), ["10", 2]);
+  assert.deepEqual(insert("0,5", 2, "2"), ["0,25", 3]);
+  console.log("OK: dose entry on either side of zero, fractions and caret position");
   assert.equal(find('class="gapWeeks"').length, 1);
   assert.ok(dose("Morgens · Alpha"));
   assert.ok(!dose("Morgens · Theta"));
@@ -181,6 +209,27 @@ panel.run = async (...args) => {
   console.log(
     "OK: day selection, morning/evening, +/-, pause, PRN, fractions and batch submit",
   );
+  assert.ok(templates(panel.preparedButton(panel.s)).length);
+  assert.equal(templates(panel.preparedButton({ ...panel.s, rotation_conflict: true })).length, 0);
+  assert.equal(templates(panel.preparedButton({ ...panel.s, periods: [{ booked: true }] })).length, 0);
+  panel.op = "prepared";
+  panel.s.rows[0].lead = 21;
+  assert.equal(panel.modalTitle(), "Vorbereitete Box übernehmen");
+  assert.equal(find("<select").length, 1);
+  for (const choice of ["", "14"]) {
+    await submit({ reset_lead: choice });
+    assert.equal(request[0], "prepared");
+    assert.equal(request[1].week, panel.s.start);
+    assert.equal(request[1].reset_lead, choice === "" ? undefined : Number(choice));
+  }
+  console.log("OK: prepared box confirmation and optional reorder lead");
+  panel.op = "fill_demo";
+  panel.fillCount = 2;
+  await submit();
+  assert.equal(request[0], "fill_demo");
+  assert.equal(request[1].count, 2);
+  assert.equal(request[1].week, panel.s.start);
+  console.log("OK: booking multiple periods uses the stock deduction action");
   request = null;
   panel.op = "delete_plan";
   panel.index = 1;

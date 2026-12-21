@@ -57,6 +57,7 @@ def portable(entry):
                 "gaps",
                 "history",
                 "journal",
+                "past_bookings",
             )
             if k in state
         },
@@ -136,6 +137,20 @@ def restore(doc, today):
     src = doc["state"]
     s = snapshot(src, today)
     s.update(revision=0, history=[], journal=[])
+    if "past_bookings" in src:
+        periods = src["past_bookings"]
+        if not isinstance(periods, list) or len(periods) > 16000:
+            raise ValueError("Ungültiger Zeitraum.")
+        s["past_bookings"] = []
+        for period in periods:
+            if not isinstance(period, dict) or not all(
+                isinstance(period.get(k), str) for k in ("start", "end")
+            ):
+                raise ValueError("Ungültiger Zeitraum.")
+            first, last = iso(period["start"]), iso(period["end"])
+            if (last - first).days not in (6, 13, 20, 27):
+                raise ValueError("Ungültiger Zeitraum.")
+            s["past_bookings"].append(dict(start=str(first), end=str(last)))
     for h in src.get("history", [])[-50:]:
         s["history"].append(
             dict(start=str(iso(h["start"])), box=bounded(h["box"], 1, 6))
@@ -149,5 +164,8 @@ def restore(doc, today):
         )
         if "note_en" in m:
             summary["note_en"] = text_field(m["note_en"], 15000)
+        if "prepared_start" in m:
+            summary["prepared_start"] = str(iso(m["prepared_start"]))
+            summary["prepared_box"] = bounded(m["prepared_box"], 1, 6)
         s["journal"].append(dict(summary=summary, before=snapshot(e["before"], today)))
     return s

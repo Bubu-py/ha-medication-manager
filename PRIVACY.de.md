@@ -6,7 +6,7 @@ Die manuell gewählte Anzeigesprache wird im lokalen Browserspeicher unter der H
 
 ## Datenwege
 
-Die Integration speichert Namen, ein optionales Profilbild, Pläne, Mengen, Termine, Hinweise, Freigaben, Ziele und bis zu 50 frühere Zustände pro Plan lokal in `.storage/medication_manager.v1`. Die Datei enthält sensible Daten im Klartext. Das Profilbild wird im Browser quadratisch zugeschnitten und als JPEG in den Plan übernommen. Die Integration benötigt keinen eigenen Cloud-Dienst und enthält keine Telemetrie. Die HA-Installation selbst und aktivierte Benachrichtigungsdienste haben eigene Datenwege.
+Die Integration speichert Namen, ein optionales Profilbild, Pläne, Mengen, Termine, Hinweise, Freigaben, Ziele und bis zu 50 frühere Zustände pro Plan lokal in `.storage/medication_manager.v1`. Nach dem Ausscheiden aus dem Verlauf bleiben Beginn und Ende gebuchter Zeiträume im Plan gespeichert, um doppelte Abzüge zu verhindern. Diese Daten sind auch im Planexport enthalten. Die Datei enthält sensible Daten im Klartext. Das Profilbild wird im Browser quadratisch zugeschnitten und als JPEG in den Plan übernommen. Die Integration benötigt keinen eigenen Cloud-Dienst und enthält keine Telemetrie. Die HA-Installation selbst und aktivierte Benachrichtigungsdienste haben eigene Datenwege.
 
 | Rolle | Zugriff |
 | --- | --- |

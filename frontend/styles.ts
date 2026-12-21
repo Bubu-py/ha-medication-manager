@@ -649,6 +649,7 @@ export const styles = css`
     text-align: left;
   }
   .dose input {
+    scroll-margin-bottom: 90px;
     padding: 5px 0;
     min-height: 39px;
     text-align: center;
@@ -1321,6 +1322,18 @@ export const styles = css`
   }
   .boxTile.done {
     background: #152e2b;
+  }
+  .currentPeriod {
+    margin: -6px 0 12px;
+  }
+  #rotationPreview {
+    white-space: pre-line;
+  }
+  .prepared {
+    color: var(--blue);
+  }
+  main .primary + .prepared {
+    margin: -15px 0 12px;
   }
   .boxTile.partial {
     background: #2b241c;

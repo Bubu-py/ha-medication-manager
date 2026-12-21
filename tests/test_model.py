@@ -61,6 +61,9 @@ def test_delivery_and_exact_balance(state):
 
 
 def test_warning_threshold(state):
+    # Two weeks is the default now. Existing three-week leads still apply.
+    assert len(preview(deliver(state, "Delta", "12"))["alerts"]) == 1
+    state["meds"]["Delta"]["lead"] = 21
     assert len(preview(deliver(state, "Delta", "12"))["alerts"]) == 2
     assert len(preview(deliver(state, "Delta", "19"))["alerts"]) == 1
 

@@ -125,6 +125,15 @@ async def test_install(config, session, url):
             assert not plan["gaps"]
             assert next(row for row in plan["rows"] if row["name"] == "Alpha")["qty"] == 77
         print("Verified partial fill and replenishment over WebSocket")
+        async with commands(session) as send:
+            plan = await send("prepared", plan, week=plan["start"])
+            assert next(row for row in plan["rows"] if row["name"] == "Alpha")["qty"] == 77
+            for name in ("Beta", "Delta"):
+                plan = await send("deliver_demo", plan, name=name, amount="30")
+            assert not plan["fill_options"][1]["missing"]
+            plan = await send("fill_demo", plan, week=plan["start"], count=2)
+            assert next(row for row in plan["rows"] if row["name"] == "Alpha")["qty"] == 63
+        print("Verified an already counted box and two future bookings")
         async with session.post(entry + "/reload") as response:
             response.raise_for_status()
         async with commands(session) as send:

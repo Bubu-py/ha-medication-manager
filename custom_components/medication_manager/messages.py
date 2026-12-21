@@ -23,6 +23,7 @@ EN = {
     "Zu wenig gültiger Vorrat.": "Not enough unexpired stock.",
     "Zuerst offene Hinweise der nächsten Box bearbeiten.": "Resolve open issues for the next box first.",
     "Die angezeigte Woche ist nicht mehr aktuell.": "The displayed week is out of date.",
+    "Dieser Zeitraum oder eine spätere Box ist schon vorbereitet. Bitte die Rotation prüfen.": "This period or a later box is already prepared. Check the rotation.",
     "Es gibt keinen festen Wochenplan.": "There is no fixed weekly schedule.",
     "Unbekanntes Präparat.": "Unknown medication.",
     "Bestandsgrenze überschritten.": "Stock limit exceeded.",

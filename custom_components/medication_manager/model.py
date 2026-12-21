@@ -17,9 +17,12 @@ PLAN = {
     "Eta": (14, [1] * 7),
     "Theta": (20, None),
 }
-LEAD_DAYS = 21
+LEAD_DAYS = 14
 
 LIMIT = 50
+ROTATION_CONFLICT = (
+    "Dieser Zeitraum oder eine spätere Box ist schon vorbereitet. Bitte die Rotation prüfen."
+)
 
 
 def defaults():
@@ -189,6 +192,42 @@ def coverage(med, stock, start, duration):
     return periods + stock // normal
 
 
+def booked_period(entry):
+    """Read both regular fills (including old journals) and explicit confirmations."""
+    summary = entry["summary"]
+    if not summary["title"].startswith("Box "):
+        return None
+    old = entry["before"]
+    duration = old.get("duration", 7)
+    if "prepared_start" in summary:
+        first = iso(summary["prepared_start"])
+    else:
+        first = iso(old["sunday"]) + timedelta(
+            days=1 + (old.get("boxes", 2) - 1) * duration
+        )
+    return first, first + timedelta(days=duration - 1)
+
+
+def booked_periods(state):
+    """Physical box numbers can change. Coverage belongs to calendar dates."""
+    periods = {
+        (iso(p["start"]), iso(p["end"])) for p in state.get("past_bookings", [])
+    }
+    for old in state.get("history", []):
+        first = iso(old["start"])
+        periods.add((first, first + timedelta(days=6)))
+    for entry in state["journal"]:
+        if period := booked_period(entry):
+            periods.add(period)
+    return periods
+
+
+def check_rotation(state, day, boxes, duration):
+    start = day + timedelta(days=1 + (boxes - 1) * duration)
+    if any(last >= start for _, last in booked_periods(state)):
+        raise ValueError(ROTATION_CONFLICT)
+
+
 def preview(state: dict, today=None) -> dict:
     day = date.fromisoformat(
         state["sunday"]
@@ -221,11 +260,17 @@ def preview(state: dict, today=None) -> dict:
                 slots[i][j] -= g["q"]
         need = sum(map(sum, slots or []))
         count = coverage(med, qty, start, duration)
-        deadline = None
-        if count is not None and count * duration <= max(
-            0, (today - day).days + med["lead"]
-        ):
-            deadline = (day + timedelta(days=count * duration)).isoformat()
+        # A fill can be days or weeks before the first day of use. Keep the
+        # reminder, preparation and use dates separate. Very large balances
+        # can outlast the range of datetime.date.
+        short_fill = short_start = reorder_on = deadline = None
+        if count is not None and count * duration <= (date.max - start).days:
+            offset = timedelta(days=count * duration)
+            short_fill = (day + offset).isoformat()
+            short_start = (start + offset).isoformat()
+            reorder_on = (day + offset - timedelta(days=med["lead"])).isoformat()
+            if today.isoformat() >= reorder_on:
+                deadline = short_fill
         order = med.get("order")
         late = bool(order and order["due"] <= today.isoformat())
         expiry = [
@@ -242,6 +287,9 @@ def preview(state: dict, today=None) -> dict:
                 upcoming=slots,
                 daily=[sum(d) / 4 for d in slots] if slots else None,
                 expiry=expiry,
+                short_fill=short_fill,
+                short_start=short_start,
+                reorder_on=reorder_on,
                 deadline=deadline,
                 late=late,
                 paused=paused(med, today.isoformat()),
@@ -269,34 +317,39 @@ def preview(state: dict, today=None) -> dict:
         entries.append(
             dict(day=item["start"], title=f"Box {item['box']} · übernommen", note="0.2")
         )
+    # Include booked periods still in use or prepared ahead, even when they
+    # have moved outside the usual rotation window. Read old journals too.
+    booked = booked_periods(state)
+    rotation_conflict = any(last >= start for _, last in booked)
     periods = []
-    for i in range(boxes):
+    prior = min(LIMIT, max(0, (day - today).days // duration + 1)) if booked else 0
+    for i in range(-prior, boxes):
         first = day + timedelta(days=i * duration + 1)
-        box = (state["box"] + i - boxes) % boxes + 1
-        booked = any(
-            e["before"]["box"] == box
-            and (
-                date.fromisoformat(e["before"]["sunday"])
-                + timedelta(
-                    days=1
-                    + (e["before"].get("boxes", 2) - 1) * e["before"].get("duration", 7)
-                )
-            )
-            == first
-            and e["before"].get("duration", 7) == duration
-            and e["summary"]["title"].startswith("Box ")
-            for e in state["journal"]
-        )
-        periods.append(
-            dict(
-                box=box,
-                start=first.isoformat(),
-                end=(first + timedelta(days=duration - 1)).isoformat(),
-                booked=booked,
-            )
-        )
+        last = first + timedelta(days=duration - 1)
+        box = (state["box"] + i) % boxes + 1
+        recorded = (first, last) in booked
+        if i < 0 and (not recorded or last < today):
+            continue
+        periods.append(dict(box=box, start=str(first), end=str(last), booked=recorded))
+    in_use = None
+    offset = (day - today).days // duration
+    # After an early batch fill the current period can be several steps back.
+    # Require nearby evidence before extrapolating beyond a single period.
+    current_end = day - timedelta(days=offset * duration)
+    current_visible = any(p["start"] <= str(today) <= p["end"] for p in periods)
+    nearby_booking = any(
+        (
+            current_end + timedelta(days=i * duration + 1),
+            current_end + timedelta(days=(i + 1) * duration),
+        ) in booked
+        for i in range(boxes)
+    )
+    if offset >= 0 and not current_visible and (offset == 0 or nearby_booking):
+        in_use = dict(box=(state["box"] - 1 - offset) % boxes + 1, end=str(current_end))
     return dict(
         rows=rows,
+        in_use=in_use,
+        rotation_conflict=rotation_conflict,
         alerts=alerts,
         missing=missing,
         box=state["box"],
@@ -308,8 +361,8 @@ def preview(state: dict, today=None) -> dict:
         start=start.isoformat(),
         end=end.isoformat(),
         sunday=state["sunday"],
-        active=periods[0]["start"],
-        active_end=periods[0]["end"],
+        active=periods[-boxes]["start"],
+        active_end=periods[-boxes]["end"],
         entries=entries,
         canUndo=bool(state["journal"]),
         revision=state["revision"],
@@ -320,6 +373,15 @@ def commit(state, title, note, *, note_en=None, **changes):
     before = {k: state[k] for k in ("meds", "stock", "box", "sunday")}
     before["gaps"] = state.get("gaps", [])
     before.update(boxes=state.get("boxes", 2), duration=state.get("duration", 7))
+    # Once a fill leaves the undo window its dates must survive independently.
+    # Undo can only remove newer entries, so no additional snapshot is needed.
+    if len(state["journal"]) >= LIMIT:
+        period = booked_period(state["journal"][0])
+        if period:
+            first, last = period
+            changes["past_bookings"] = [
+                *state.get("past_bookings", []), dict(start=str(first), end=str(last))
+            ]
     entry = dict(
         summary=dict(day=state["sunday"], title=title, note=note), before=before
     )
@@ -333,8 +395,48 @@ def commit(state, title, note, *, note_en=None, **changes):
     }
 
 
+def fill_options(info):
+    """Preview consecutive periods with the same lot and pause rules as fill."""
+    options = []
+    meds = {r["name"]: r for r in info["rows"]}
+    totals = {name: 0 for name in meds}
+    duration = info["duration"]
+    for i in range(info["boxes"]):
+        start = date.fromisoformat(info["start"]) + timedelta(days=i * duration)
+        end = str(start + timedelta(days=duration - 1))
+        missing, amounts = [], {}
+        for name, med in meds.items():
+            if not med["slots"]:
+                if med["review"]:
+                    missing.append(name)
+                continue
+            slots = grid(med, start, duration) if i else med["upcoming"]
+            need = sum(map(sum, slots))
+            stock = int(med["qty"] * 4) - totals[name]
+            totals[name] += need
+            amounts[name] = dict(cost=need / 4, total=totals[name] / 4)
+            if i:
+                amounts[name]["slots"] = slots
+            if med["review"] or (need and med["unset"]):
+                missing.append(name)
+            elif need:
+                try:
+                    meds[name] = consume(med, stock, need, end)
+                except ValueError:
+                    missing.append(name)
+        options.append(dict(
+            box=(info["box"] - 1 + i) % info["boxes"] + 1,
+            start=str(start), end=end, amounts=amounts, missing=missing,
+        ))
+        if missing:
+            break
+    return options
+
+
 def fill(state, start):
     info = preview(state)
+    if info["rotation_conflict"]:
+        raise ValueError(ROTATION_CONFLICT)
     if start != info["start"]:
         raise ValueError("Die angezeigte Woche ist nicht mehr aktuell.")
     if info["missing"]:
@@ -366,6 +468,46 @@ def fill(state, start):
         box=state["box"] % info["boxes"] + 1,
         sunday=next_day.isoformat(),
     )
+
+
+def record_prepared(state, data, today):
+    """Confirm an outside-stock count. Only the next open period moves the rotation."""
+    info = preview(state, today)
+    period = next((p for p in info["periods"] if p["start"] == data["week"]), None)
+    if info["rotation_conflict"]:
+        raise ValueError(ROTATION_CONFLICT)
+    if not period or period["booked"]:
+        raise ValueError("Die angezeigte Woche ist nicht mehr aktuell.")
+    if not any(r["slots"] for r in info["rows"]):
+        raise ValueError("Es gibt keinen festen Wochenplan.")
+    if any(
+        first <= iso(period["end"]) and last >= iso(period["start"])
+        for first, last in booked_periods(state)
+    ):
+        raise ValueError(ROTATION_CONFLICT)
+    changes = {}
+    if period["start"] == info["start"]:
+        changes.update(
+            gaps=[{**g, "pending": False} for g in info["gaps"]],
+            box=state["box"] % info["boxes"] + 1,
+            sunday=str(iso(info["sunday"]) + timedelta(days=info["duration"])),
+        )
+    dates = f"{period['start']} – {period['end']}"
+    note = dates + " · Kein Bestandsabzug"
+    note_en = dates + " · No stock deducted"
+    if data.get("reset_lead") is not None:
+        lead = bounded(data["reset_lead"], 0, 365)
+        changes["meds"] = {
+            name: {**med, "lead": lead} if med["lead"] == 21 and med["slots"] else med
+            for name, med in state["meds"].items()
+        }
+        note += f" · Bestellvorlauf 21 → {lead} Tage"
+        note_en += f" · Reorder lead 21 → {lead} days"
+    result = commit(state, f"Box {period['box']} übernommen", note, note_en=note_en, **changes)
+    result["journal"][-1]["summary"].update(
+        prepared_start=period["start"], prepared_box=period["box"]
+    )
+    return result
 
 
 def transaction(state, action, data, today):
@@ -592,6 +734,7 @@ def apply(state: dict, action: str, data: dict, today: date) -> dict:
         boxes = bounded(data["boxes"], 1, 6)
         duration = bounded(data["weeks"], 1, 4) * 7
         box = bounded(data["box"], 1, boxes)
+        check_rotation(state, day, boxes, duration)
         return commit(
             state,
             "Rotation",
@@ -609,11 +752,23 @@ def apply(state: dict, action: str, data: dict, today: date) -> dict:
             or str(day) == state["sunday"]
         ):
             raise ValueError("Ungültiger Sonntag.")
+        check_rotation(state, day, state.get("boxes", 2), state.get("duration", 7))
         return commit(state, "Befülltermin geändert", str(day), sunday=str(day))
     if action == "reset_demo":
         return {**initial(today), "revision": revision + 1}
     if action == "fill_demo":
-        return fill(state, data["week"])
+        count = bounded(data.get("count", 1), 1, state.get("boxes", 2))
+        # Each step produces a new snapshot. Persist only after the entire
+        # selection succeeds, with one undoable history entry per box.
+        start = iso(data["week"])
+        for i in range(count):
+            if i:
+                start += timedelta(days=state.get("duration", 7))
+            state = fill(state, str(start))
+            state["journal"][-1]["summary"]["day"] = today.isoformat()
+        return state
+    if action == "prepared":
+        return record_prepared(state, data, today)
     if action == "deliver_demo":
         return deliver(
             state,
@@ -718,7 +873,7 @@ def import_profile(rows: list, today: date, *, default_form="Tablette") -> dict:
             slots = [
                 [quantity(x, zero=True, maximum=100) for x in daily] for _ in range(7)
             ]
-        new = save_med(state, {**item, "slots": slots, "amount": "0", "lead": 21})
+        new = save_med(state, {**item, "slots": slots, "amount": "0", "lead": LEAD_DAYS})
         med = new["meds"][item["name"].strip()]
         med.update(review=True, unset=True)
         if mode == "open":

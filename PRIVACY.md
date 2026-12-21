@@ -4,7 +4,7 @@
 
 ## Local data
 
-Medication Manager stores plans, optional photos, quantities, schedules, orders, notes, access grants, reminder destinations and up to 50 previous states per plan in `.storage/medication_manager.v1`. The file contains sensitive information in plain text. Anyone with access to the configuration directory or its backups may be able to read it.
+Medication Manager stores plans, optional photos, quantities, schedules, orders, notes, access grants, reminder destinations and up to 50 previous states per plan in `.storage/medication_manager.v1`. The plan also retains the start and end dates of booked periods after they leave the undo history to prevent double deductions. These dates are included in plan exports. The file contains sensitive information in plain text. Anyone with access to the configuration directory or its backups may be able to read it.
 
 The integration uses no telemetry or dedicated cloud account. Home Assistant and any notification services you enable may send data outside your network.
 

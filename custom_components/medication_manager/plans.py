@@ -3,14 +3,14 @@
 import re
 from uuid import uuid4
 
-from .model import apply, import_profile, initial, preview, text_field, upgrade
+from .model import LEAD_DAYS, apply, fill_options, import_profile, initial, preview, text_field, upgrade
 from .transfer import photo, restore
 
 
 def settings(name):
     return dict(
         name=name,
-        lead=21,
+        lead=LEAD_DAYS,
         target="off",
         time="09:00",
         refill=True,
@@ -190,6 +190,7 @@ def change(db, key, op, args, today, targets):
         "deliver_demo",
         "correct_demo",
         "fill_demo",
+        "prepared",
         "save_demo",
         "undo_demo",
         "delete_demo",
@@ -235,6 +236,7 @@ def view(db, key, today, targets):
     stock = preview(state, today)
     return dict(
         **stock,
+        fill_options=fill_options(stock),
         today=today.isoformat(),
         plans=directory,
         id=key,
@@ -320,6 +322,7 @@ def allowed(db, key, user, op):
             "deliver_demo",
             "correct_demo",
             "fill_demo",
+            "prepared",
             "save_demo",
             "undo_demo",
             "delete_demo",

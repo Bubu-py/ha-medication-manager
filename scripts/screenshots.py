@@ -58,6 +58,40 @@ def check_alignment(page):
     page.set_viewport_size({"width": 1120, "height": 1180})
 
 
+def check_dose_entry(page, language):
+    """Exercise the keyboard and copy action on a new medication."""
+    page.locator("nav button").nth(1).click()
+    page.locator(".stock .between button.chip").first.click()
+    doses = page.locator("dialog .dose input")
+    doses.first.wait_for()
+    assert doses.count() == 28
+    doses.nth(1).click(position={"x": 4, "y": 12})
+    page.keyboard.type("1")
+    assert doses.nth(1).input_value() == "1"
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.type("00" + (",5" if language == "de" else ".5"))
+    assert doses.first.input_value() == ("0,5" if language == "de" else "0.5")
+    for index in range(1, 28):
+        page.keyboard.press("Tab")
+        assert doses.nth(index).evaluate("el => el.matches(':focus')"), index
+    page.keyboard.press("Tab")
+    copy = page.locator("dialog .dose + button")
+    assert copy.evaluate("el => el.matches(':focus')")
+    page.keyboard.press("Shift+Tab")
+    assert doses.last.evaluate("el => el.matches(':focus')")
+    doses.nth(2).click()
+    page.keyboard.press("Home")
+    page.keyboard.type("10")
+    assert doses.nth(2).input_value() == "10"
+    doses.nth(3).click()
+    page.keyboard.press("End")
+    page.keyboard.type(".25")
+    copy.click()
+    assert doses.evaluate_all("els => els.map(el => el.value)") == [
+        "0,5" if language == "de" else "0.5", "1", "10", "0.25"
+    ] * 7
+
+
 def capture(browser, language, weeks):
     page = browser.new_page(viewport={"width": 1120, "height": 1180},
                             device_scale_factor=1.5, locale=language)
@@ -76,6 +110,7 @@ def capture(browser, language, weeks):
         bounds = page.locator("main").bounding_box()
         page.set_viewport_size({"width": 1120, "height": round(bounds["y"] + bounds["height"])})
         page.screenshot(path=OUTPUT / f"overview-{language}.png")
+        check_dose_entry(page, language)
     else:
         page.locator(".boxTile.next").click()
         page.locator(".gapPick").filter(has_text="Alpha").click()

@@ -114,6 +114,8 @@ class Panel extends LitElement {
     mode: { state: true },
     row: { state: true },
     period: { state: true },
+    fillCount: { state: true },
+    fillIndex: { state: true },
     draft: { state: true },
     addNote: { state: true },
     prn: { state: true },
@@ -132,6 +134,8 @@ class Panel extends LitElement {
   mode = "";
   row?: Row;
   period = 0;
+  fillCount = 1;
+  fillIndex = 0;
   draft: { date: string; name: string; slot: number; amount: string; max: number }[] = [];
   addNote = false;
   prn = false;
@@ -254,6 +258,8 @@ class Panel extends LitElement {
     this.row = r ?? (op === "deliver_demo" ? this.s?.rows[0] : undefined);
     this.op = op;
     this.period = 0;
+    this.fillCount = 1;
+    this.fillIndex = 0;
     this.draft = [];
     this.addNote = false;
     this.index = index;
@@ -292,6 +298,7 @@ class Panel extends LitElement {
     return [
       (Object.hasOwn(terms, first) ? terms[first] : undefined) ??
         first
+          .replace("übernommen", "recorded without deduction")
           .replace("teilweise gebucht", "partially booked")
           .replace("befüllt", "filled"),
       ...rest,
@@ -363,7 +370,7 @@ class Panel extends LitElement {
   }
   boxTile(s: Plan, p: Dict, index: number) {
     const t = this.t,
-      next = p.box === s.box,
+      next = p.start === s.start,
       gaps = s.gaps.filter((g: Dict) => g.start === p.start && g.box === p.box);
     const columns = Array.from({ length: s.duration }, (_, i) =>
       shift(p.start, i),
@@ -381,7 +388,7 @@ class Panel extends LitElement {
         ${columns.map((d, i) => html`<span class=${gaps.some((g: Dict) => g.date === d) ? "miss" : ""}>${i < 7 ? this.days[(new Date(d).getUTCDay() + 6) % 7] : +d.slice(8)}</span>`)}
       </div>
       <div class="status">
-        ${gaps.length ? t("Unvollständig", "Incomplete") : next ? t("Zu befüllen", "To fill") : p.booked ? t("Gebucht", "Booked") : t("Vorzeitraum", "Earlier period")}
+        ${gaps.length ? t("Unvollständig", "Incomplete") : p.start <= s.today && s.today <= p.end && !next ? t("Aktueller Zeitraum", "Current period") : p.booked ? t("Vorbereitet", "Prepared") : next ? t("Zu befüllen", "To fill") : t("Status offen", "Unconfirmed")}
       </div>
     </button>`;
   }
@@ -531,6 +538,8 @@ class Panel extends LitElement {
       </p>
       ${this.write
         ? html`
+            ${!p.booked && p.start < s.start && !this.draft.length && !this.addNote
+              ? this.preparedButton(s, this.index) : nothing}
             <div class="gapCalendar">
               ${dates.length > 7
                 ? html`<div class="gapWeeks">
@@ -697,11 +706,16 @@ class Panel extends LitElement {
               @click=${() => this.write && this.open("rotation")}
             >
               ${icon("calendar")}<span
-                ><small>${t("Nächste Befüllung", "Next fill")}</small
+                ><small>${s.sunday < s.today ? t("Offene Befüllung", "Pending fill") : t("Nächste Befüllung", "Next fill")}</small
                 >${this.date(s.sunday, true)}</span
               >${this.write ? icon("edit") : nothing}
             </button>
           </div>
+          ${s.rotation_conflict ? html`<p class="error" role="alert">${t(
+            "Dieser Zeitraum oder eine spätere Box ist schon vorbereitet. Wähle unter „Boxen und Befülltag“ den ersten noch offenen Zeitraum.",
+            "This period or a later box is already prepared. Select the first open period under “Boxes and fill day”.",
+          )}</p>` : nothing}
+          ${s.in_use ? html`<p class="sub currentPeriod">${t("Aktueller Zeitraum", "Current period")} · Box ${s.in_use.box} ${t("bis", "through")} ${this.date(s.in_use.end)}</p>` : nothing}
           <div class="boxes">
             ${s.periods.map((p, i) => this.boxTile(s, p, i))}
           </div>
@@ -715,12 +729,14 @@ class Panel extends LitElement {
           }
           <button
             class="primary"
-            ?disabled=${!s.rows.some((r) => r.slots)}
+            ?disabled=${s.rotation_conflict || !s.rows.some((r) => r.slots)}
             @click=${() => this.open("fill_demo")}
           >
-            ${icon("list")} ${t("Befüllung prüfen", "Review fill")}
+            ${icon("list")} ${t("Boxen vorbereiten", "Prepare boxes")}
           </button>
-          ${group(t("Nachbestellen", "Reorder"), need, (r) => (r.count === 0 ? t("Vorrat fehlt", "Insufficient") : t("bis ", "by ") + this.date(r.deadline)))}
+          ${this.write && s.rows.some((r) => r.slots) && s.sunday <= s.today
+            ? this.preparedButton(s) : nothing}
+          ${group(t("Nachbestellen", "Reorder"), need, (r) => t("Befüllung ", "Fill on ") + this.date(r.deadline))}
           ${group(t("Offene Bestellungen", "Pending orders"), orders, (r) => this.num(r.order.q / 4) + " · " + (r.late ? t("Fällig ", "Due ") : "") + this.date(r.order.due), false)}
           ${group(t("Verfallsdatum prüfen", "Check expiry"), exp, (r) => this.date(r.expiry.map((l: Dict) => l.end).sort()[0], true))}
           ${group(t("Überprüfung", "Review"), reviews, (r) => (r.due ? this.date(r.due, true) : t("Start offen", "Start missing")), false)}
@@ -752,6 +768,13 @@ class Panel extends LitElement {
           }
         </div>
       </div>`;
+  }
+  preparedButton(s: Plan, index = s.periods.length - 1) {
+    if (s.rotation_conflict || s.periods[index].booked) return nothing;
+    const box = s.periods[index].box;
+    return html`<button type="button" class="flat prepared" @click=${() => this.open("prepared", undefined, index)}>
+      ${this.t(`Box ${box} schon abgezogen? Ohne Abzug übernehmen`, `Box ${box} already deducted? Record without deduction`)}
+    </button>`;
   }
   list(s: Plan, edit: boolean) {
     const t = this.t;
@@ -936,10 +959,10 @@ class Panel extends LitElement {
               s.duration / 7,
             )}
           </div>
-          ${f(t("Nächste Box (Nummer)", "Next box number"), "box", s.box, "number", true)}
+          ${f(t("Welche Box befüllst du als Nächstes?", "Which box will you fill next?"), "box", s.box, "number", true)}
           ${f(t("Nächster Befülltag", "Next fill day"), "date", s.sunday, "date", true)}
           <p>
-            ${t("Die gewählte Box beginnt am Folgetag zuzüglich der Zeit für die übrigen Boxen. Der Termin wiederholt sich nach jeder gebuchten Box. Bereits gebuchter Vorrat bleibt unverändert.", "Coverage begins the next day plus the duration of all other boxes. Each booking advances the date by one period. Past deductions are unchanged.")}
+            ${t("Wähle die Box, die du am Befülltag neu bestückst. Das Speichern der Termine ändert keinen Bestand und bestätigt keine Befüllung.", "Choose the box you will refill on the preparation date. Saving these dates does not change stock or confirm a fill.")}
           </p>
           <p class="blue" id="rotationPreview"></p>`;
       case "access":
@@ -1024,6 +1047,40 @@ class Panel extends LitElement {
     }
     return nothing;
   }
+  editorKeydown(event: KeyboardEvent) {
+    if (this.op !== "save_demo" || event.key !== "Tab" || event.ctrlKey ||
+        event.altKey || event.metaKey || event.defaultPrevented) return;
+    // Keep Tab inside the modal's focus order, away from HA's page shortcuts.
+    event.stopPropagation();
+    const field = event.target as HTMLInputElement;
+    const grid = field.closest(".dose");
+    if (!grid) return;
+    const fields = Array.from(grid.querySelectorAll("input"));
+    const next = fields[fields.indexOf(field) + (event.shiftKey ? -1 : 1)];
+    if (!next) return; // Let the browser leave the grid in either direction.
+    event.preventDefault();
+    next.focus();
+  }
+  private zeroAfterCaret?: HTMLInputElement;
+  beforeDoseInput(event: InputEvent) {
+    const field = event.currentTarget as HTMLInputElement;
+    // Safari can put the caret before the zero even after select() on focus.
+    this.zeroAfterCaret = field.value === "0" && field.selectionEnd === 0 &&
+      event.inputType.startsWith("insert") ? field : undefined;
+  }
+  normalizeDose(event: InputEvent) {
+    const field = event.currentTarget as HTMLInputElement;
+    const replaceZero = this.zeroAfterCaret === field;
+    this.zeroAfterCaret = undefined;
+    if (event.isComposing) return;
+    const raw = replaceZero && field.value.length > 1 && field.value.endsWith("0")
+      ? field.value.slice(0, -1) : field.value;
+    const value = raw.replace(/^0+(?=\d)/, "").replace(/^[.,]/, "0$&");
+    if (value === field.value) return;
+    const caret = Math.max(0, (field.selectionStart ?? raw.length) + value.length - raw.length);
+    field.value = value;
+    field.setSelectionRange(caret, caret);
+  }
   editor(s: Plan, r?: Row) {
     const t = this.t,
       f = this.field,
@@ -1047,7 +1104,16 @@ class Panel extends LitElement {
       <div ?hidden=${this.prn}>
         <div class="dose">
           <span></span>${this.times.map((v) => html`<span>${v}</span>`)}
-          ${this.days.map((d, i) => html`<b>${d}</b>${this.times.map((time, j) => html`<input inputmode="decimal" aria-label=${d + " " + time} name=${"d" + i + j} .value=${this.num((r?.slots?.[i][j] ?? 0) / 4)} />`)}`)}
+          ${this.days.map((d, i) => html`<b>${d}</b>${this.times.map((time, j) => html`
+            <input
+              inputmode="decimal"
+              aria-label=${d + " " + time}
+              name=${"d" + i + j}
+              .value=${this.num((r?.slots?.[i][j] ?? 0) / 4)}
+              @focus=${(e: FocusEvent) => (e.currentTarget as HTMLInputElement).select()}
+              @beforeinput=${this.beforeDoseInput}
+              @input=${this.normalizeDose}
+            />`)}`)}
         </div>
         <button
           type="button"
@@ -1090,6 +1156,11 @@ class Panel extends LitElement {
         <b>${this.stock(r)}</b><span>${this.status(r)}</span>
       </div>
       <p>${r.note}</p>
+      ${r.short_fill ? html`<p class="sub">
+        ${t("Erste Befüllung mit zu wenig Vorrat", "First fill short of stock")} · ${this.date(r.short_fill, true)}<br />
+        ${t("Für die Box ab", "For the box starting")} ${this.date(r.short_start, true)}<br />
+        ${!r.order ? t("Bestellerinnerung ab ", "Reorder reminder from ") + this.date(r.reorder_on) + " · " + r.lead + t(" Tage Vorlauf", " days’ notice") : nothing}
+      </p>` : nothing}
       ${r.pause ? html`<p>${t("Pause", "Paused")} · ${r.pause.map((d: string) => this.date(d, true)).join(" – ")}</p>` : nothing}
       ${r.order ? html`<p class="amber">${t("Bestellt", "Ordered")} · ${this.num(r.order.q / 4)} · ${this.date(r.order.due, true)}</p>` : nothing}
       ${(r.lots || []).map((l: Dict, i: number) => html`<div class="row"><span>${this.num(l.q / 4)} · ${t("Verfall", "Expiry")} ${this.date(l.end, true)}</span>${this.write ? html`<button type="button" class="chip" @click=${() => this.open("discard", r, i)}>${t("Entfernen", "Remove")}</button>` : nothing}</div>`)}
@@ -1105,16 +1176,38 @@ class Panel extends LitElement {
   table(s: Plan) {
     const fill = this.op === "fill_demo",
       t = this.t,
+      options: Dict[] = fill ? s.fill_options : [],
+      selected = options[this.fillIndex],
+      last = options[this.fillCount - 1],
       n = fill ? s.duration : 7;
     const headers = Array.from({ length: n }, (_, i) =>
-      fill ? this.date(shift(s.start, i)) : this.days[i],
+      fill ? this.date(shift(selected.start, i)) : this.days[i],
     );
     return html`${
         fill
-          ? html`<p>Box ${s.box} · ${this.date(s.start, true)} – ${this.date(s.end, true)}</p>
+          ? html`${options.length > 1 ? html`<label>
+                ${t("Wie viele Boxen bereitest du vor?", "How many boxes are you preparing?")}
+                <select name="fillCount" @change=${(event: Event) => {
+                  this.fillCount = Number((event.target as HTMLSelectElement).value);
+                  this.fillIndex = this.fillCount - 1;
+                  this.period = 0;
+                }}>
+                  ${options.map((p, i) => html`<option value=${i + 1} .selected=${i + 1 === this.fillCount}>
+                    ${i + 1} ${i ? t("Boxen", "boxes") : t("Box", "box")} · ${this.date(s.start)} – ${this.date(p.end)}
+                  </option>`)}
+                </select>
+              </label>` : nothing}
+              ${this.fillCount > 1 ? html`<div class="switches dates">
+                ${options.slice(0, this.fillCount).map((p, i) => html`<button type="button"
+                  aria-pressed=${this.fillIndex === i} @click=${() => { this.fillIndex = i; this.period = 0; }}>
+                  Box ${p.box} · ${this.date(p.start)}
+                </button>`)}
+              </div>` : nothing}
+              <p>Box ${selected.box} · ${this.date(selected.start, true)} – ${this.date(selected.end, true)}</p>
               <p class="sub">
-                ${t("Bucht den gesamten Zeitraum. Pausen sind eingerechnet. Bedarf wird separat entnommen.", "Books the full period including pauses. As-needed withdrawals are separate.")}
-              </p>`
+                ${t("Beim Buchen wird der Gesamtbedarf aller ausgewählten Boxen sofort vom Vorrat abgezogen. Pausen sind eingerechnet.", "Booking immediately deducts the total for all selected boxes from stock. Pauses are included.")}
+              </p>
+              ${this.write && this.fillCount === 1 ? this.preparedButton(s) : nothing}`
           : html`<p>
               ${t("Wochenplan vor Abzug von Pausen. Importierte Angaben mit der Vorlage vergleichen.", "Weekly schedule before pauses. Compare imported entries with the original.")}
             </p>`
@@ -1127,7 +1220,8 @@ class Panel extends LitElement {
         >${this.times.map((time) => html`<span>${time}</span>`)}
       </div>
       ${s.rows.map((r) => {
-        const slots = fill ? r.upcoming : r.slots;
+        const amount = selected?.amounts[r.name];
+        const slots: number[][] | null = fill ? amount?.slots ?? r.upcoming : r.slots;
         return html`<div class="overview">
           <span
             ><strong>${r.name}</strong
@@ -1136,7 +1230,9 @@ class Panel extends LitElement {
           >
           ${slots ? slots[this.period].map((x) => html`<b>${x ? this.num(x / 4) : "·"}</b>`) : html`<span class="wide">${t("Bei Bedarf", "As needed")}</span>`}
           <span class="annot"
-            >${fill && slots ? t("Gesamt ", "Total ") + this.num(r.cost) + " · " + this.stock(r) : ""}
+            >${fill && slots ? (this.fillCount > 1 ? "Box " + selected.box + " · " + this.num(amount.cost) + " / " : "") +
+              t("Abzug gesamt ", "Total deduction ") + this.num(last.amounts[r.name].total) +
+              t(" · Vorrat ", " · Stock ") + this.stock(r) : ""}
             ${r.pause ? " · " + t("Pause ", "Paused ") + r.pause.join(" – ") : ""}
             ${r.extra ? t("Zusätzlich bei Bedarf", "Also as needed") : ""}
             ${r.note}</span
@@ -1154,7 +1250,7 @@ class Panel extends LitElement {
             </section>`
           : nothing
       }
-      ${fill && s.missing.length ? html`<p class="error">${t("Plan oder gültigen Vorrat prüfen", "Check schedule or valid stock")} · ${s.missing.join(", ")}</p>` : nothing}`;
+      ${fill && last.missing.length ? html`<p class="error">Box ${last.box} · ${t("Plan oder gültigen Vorrat prüfen", "Check schedule or valid stock")} · ${last.missing.join(", ")}</p>` : nothing}`;
   }
   form(s: Plan) {
     const t = this.t,
@@ -1173,6 +1269,24 @@ class Panel extends LitElement {
       }
       case "details":
         return this.details(r);
+      case "prepared": {
+        const period = s.periods[this.index];
+        const advance = period.start === s.start ? s.duration : 0;
+        const standard = s.rows.filter((item) => item.slots && item.lead === 21);
+        return html`<p><strong>Box ${period.box} · ${this.date(period.start)} – ${this.date(period.end, true)}</strong></p>
+          <p>${t("Nur übernehmen, wenn diese Box bereits vorbereitet ist und der eingetragene Vorrat nur die Stücke außerhalb der Boxen enthält.", "Only continue if this box is already prepared and your recorded stock includes only units outside the boxes.")}</p>
+          <p>${t("Der Vorrat bleibt unverändert. Offene Hinweise bleiben erhalten.", "Stock stays unchanged. Open issues are kept.")}</p>
+          <p class="blue">${t("Nächste Befüllung", "Next fill")} · ${this.date(shift(s.sunday, advance), true)} · Box ${advance ? s.box % s.boxes + 1 : s.box}<br />
+          ${t("Für den Zeitraum", "For the period")} ${this.date(shift(s.start, advance))} – ${this.date(shift(s.end, advance), true)}</p>
+          ${standard.length ? html`${this.select(
+            t("Bestellerinnerung für Präparate mit 21 Tagen Vorlauf", "Reorder reminders for items with a 21-day lead"),
+            "reset_lead",
+            [
+              ["", t("21 Tage beibehalten", "Keep 21 days")],
+              ["14", t("Auf 14 Tage ändern", "Change to 14 days")],
+            ], "",
+          )}<p class="sub">${standard.map((item) => item.name).join(", ")}</p>` : nothing}`;
+      }
       case "save_demo":
         return this.editor(s, this.row);
       case "accept_import":
@@ -1319,6 +1433,11 @@ class Panel extends LitElement {
         if (this.addNote) items.push({date: get("date"), name: get("name"), slot: +get("slot"), note: get("note")});
         if (!items.length) return;
         a = { start: p.start, items };
+      } else if (op === "fill_demo") {
+        a = { week: s.start, count: this.fillCount };
+      } else if (op === "prepared") {
+        a = { week: s.periods[this.index].start };
+        if (get("reset_lead") !== "") a.reset_lead = +get("reset_lead");
       } else if (op === "delete_plan") {
         const plan = s.plans[this.index];
         if (get("confirm") !== plan.name)
@@ -1465,6 +1584,7 @@ class Panel extends LitElement {
         deliver_demo: t("Lieferung eintragen", "Record delivery"),
         correct_demo: t("Bestand korrigieren", "Correct stock"),
         fill_demo: t("Befüllung prüfen", "Review fill"),
+        prepared: t("Vorbereitete Box übernehmen", "Record a prepared box"),
         overview: t("Medikamentenplan", "Schedule"),
         save_demo: this.row
           ? t("Präparat bearbeiten", "Edit item")
@@ -1488,16 +1608,14 @@ class Panel extends LitElement {
     num.min = "1";
     num.max = String(v.get("boxes"));
     if (+num.value > +num.max) num.value = num.max;
-    if (d)
-      form.querySelector("#rotationPreview")!.textContent =
-        this.t("Beginn der nächsten Box · ", "Next box starts · ") +
-        this.date(
-          shift(
-            d,
-            1 + (Number(v.get("boxes")) - 1) * 7 * Number(v.get("weeks")),
-          ),
-          true,
-        );
+    const boxes = Number(v.get("boxes")), days = 7 * Number(v.get("weeks"));
+    form.querySelector("#rotationPreview")!.textContent =
+      d && num.value && num.validity.valid ? Array.from({ length: boxes }, (_, i) => {
+        const box = (+num.value + i) % boxes + 1;
+        const dates = this.date(shift(d, 1 + i * days)) + " – " + this.date(shift(d, (i + 1) * days));
+        return "Box " + box + " · " + dates + (i === boxes - 1
+          ? this.t(" · neu befüllen am ", " · fill on ") + this.date(d) : "");
+      }).join("\n") : "";
   }
 
   render() {
@@ -1515,9 +1633,9 @@ class Panel extends LitElement {
           create: t("Plan anlegen", "Create plan"),
           accept_import: t("Import übernehmen", "Accept import"),
           deliver_demo: t("Lieferung buchen", "Record delivery"),
-          fill_demo: s?.gaps.some((g: Dict) => g.pending)
-            ? t("Unvollständig buchen", "Book incomplete")
-            : t("Befüllung buchen", "Book fill"),
+          prepared: t("Ohne Abzug übernehmen", "Record without deduction"),
+          fill_demo: this.fillCount + " " + (this.fillCount === 1 ? t("Box", "box") : t("Boxen", "boxes")) +
+            (s?.gaps.some((g: Dict) => g.pending) ? t(" unvollständig buchen", " · book incomplete") : t(" buchen", " · book")),
           export: t("Herunterladen", "Download"),
           undo_demo: t("Rückgängig machen", "Undo"),
           delete_demo: t("Löschen", "Delete"),
@@ -1631,6 +1749,7 @@ class Panel extends LitElement {
                 this.op,
                 html`<form
                   @submit=${this.submit}
+                  @keydown=${this.editorKeydown}
                   @input=${() => this.rotationInfo()}
                 >
                   <h2 id="modal-title">${this.modalTitle()}</h2>
@@ -1652,7 +1771,7 @@ class Panel extends LitElement {
                         : html`<button
                             class=${["delete_demo", "delete_plan", "discard", "archive"].includes(this.op) ? "primary red" : "primary"}
                             type="submit"
-                            ?disabled=${this.busy || (this.op === "gap" && !this.draft.length && !this.addNote) || (this.op === "fill_demo" && s.missing.length > 0)}
+                            ?disabled=${this.busy || (this.op === "gap" && !this.draft.length && !this.addNote) || (this.op === "fill_demo" && s.fill_options[this.fillCount - 1].missing.length > 0)}
                           >
                             ${submit}
                           </button>`

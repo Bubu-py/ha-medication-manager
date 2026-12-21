@@ -1,7 +1,7 @@
 {
   "name": "medication-manager-panel",
   "private": true,
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && esbuild panel.ts --bundle --format=esm --minify --target=safari16 --outfile=../custom_components/medication_manager/www/panel.js",
